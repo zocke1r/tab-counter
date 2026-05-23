@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Tab Counter — preview harness</title>
+    <link rel="stylesheet" href="../popup.css">
+    <style>
+      html { background: #5a4a3a; min-height: 100%; }
+      body { box-shadow: 0 12px 60px rgba(0,0,0,0.35); margin: 32px auto; }
+    </style>
+  </head>
+  <body>
+    <header id="summary" class="summary" aria-live="polite">
+      <span class="summary-total" id="summaryTotal">Loading.</span>
+      <span class="summary-windows" id="summaryWindows"></span>
+    </header>
+    <main class="list-wrap">
+      <ul id="rows" class="rows" aria-label="Open tabs grouped by domain"></ul>
+    </main>
+
+    <script>
+      // Mock chrome.* APIs for the preview harness.
+      // Generate a realistic spread: ~220 tabs across ~55 domains, 3 windows.
+      const FAKE_HOSTS = [
+        ['github.com', ['github.com', 'gist.github.com', 'docs.github.com', 'support.github.com']],
+        ['google.com', ['mail.google.com', 'docs.google.com', 'calendar.google.com', 'meet.google.com', 'drive.google.com', 'www.google.com']],
+        ['notion.so', ['www.notion.so']],
+        ['linear.app', ['linear.app']],
+        ['stripe.com', ['stripe.com', 'dashboard.stripe.com', 'docs.stripe.com']],
+        ['figma.com', ['www.figma.com', 'static.figma.com']],
+        ['vercel.com', ['vercel.com', 'vercel.app']],
+        ['arxiv.org', ['arxiv.org']],
+        ['news.ycombinator.com', ['news.ycombinator.com']],
+        ['reddit.com', ['www.reddit.com', 'old.reddit.com']],
+        ['stackoverflow.com', ['stackoverflow.com']],
+        ['developer.mozilla.org', ['developer.mozilla.org']],
+        ['nytimes.com', ['www.nytimes.com']],
+        ['bbc.co.uk', ['www.bbc.co.uk', 'bbc.co.uk']],
+        ['anthropic.com', ['www.anthropic.com', 'docs.anthropic.com', 'console.anthropic.com']],
+        ['openai.com', ['platform.openai.com', 'chat.openai.com']],
+        ['twitter.com', ['twitter.com', 'x.com']],
+        ['localhost', ['localhost']],
+        ['cloudflare.com', ['dash.cloudflare.com', 'developers.cloudflare.com']],
+        ['amazon.com', ['www.amazon.com', 'aws.amazon.com']],
+        ['apple.com', ['support.apple.com', 'developer.apple.com']],
+        ['atlassian.net', ['mycompany.atlassian.net']],
+        ['slack.com', ['app.slack.com']],
+        ['1password.com', ['my.1password.com']],
+        ['cnn.com', ['www.cnn.com']],
+        ['guardian.co.uk', ['www.theguardian.com']],
+        ['npm.js', ['www.npmjs.com']],
+        ['mdn.io', ['mdn.io']],
+        ['raycast.com', ['raycast.com']],
+        ['things3.com', ['culturedcode.com']],
+      ];
+      const TITLES = [
+        'Issues · Pull requests', 'Inbox (12)', 'Untitled doc', 'Calendar · Today',
+        'Pricing', 'Docs · API reference', 'Settings', 'Profile',
+        'Console', 'Dashboard · Overview', 'Notebook', 'Search results',
+        'Article · A long enough title to need truncation in the popup',
+        'Tab Counter', 'Tickets', 'Build #4821', 'README.md',
+        'Changelog', 'Welcome', 'Drafts', 'About', 'Sign in',
+      ];
+
+      const tabs = [];
+      let id = 1;
+      let windowId = 1;
+      let tabsInThisWindow = 0;
+      const maxPerWindow = 90;
+
+      function pushTab(url, title) {
+        if (tabsInThisWindow >= maxPerWindow) {
+          windowId += 1;
+          tabsInThisWindow = 0;
+        }
+        tabs.push({
+          id: id++,
+          windowId,
+          url,
+          title,
+          active: false,
+        });
+        tabsInThisWindow += 1;
+      }
+
+      for (const [, subs] of FAKE_HOSTS) {
+        const tabCount = 2 + Math.floor(Math.random() * 12);
+        for (let i = 0; i < tabCount; i++) {
+          const sub = subs[Math.floor(Math.random() * subs.length)];
+          const title = TITLES[Math.floor(Math.random() * TITLES.length)];
+          pushTab(`https://${sub}/path/${i}`, `${title} — ${sub}`);
+        }
+      }
+      // Browser internals
+      for (let i = 0; i < 4; i++) pushTab(`chrome://settings/${i}`, 'Settings');
+      for (let i = 0; i < 2; i++) pushTab(`chrome-extension://abcdef/popup.html`, 'Extension popup');
+      pushTab('about:blank', 'New tab');
+      pushTab('file:///C:/tmp/x.html', 'Local file');
+
+      // mark one tab active in the focused window
+      tabs.find(t => t.windowId === 1).active = true;
+
+      const windows = [];
+      const windowIds = Array.from(new Set(tabs.map(t => t.windowId)));
+      for (const wid of windowIds) {
+        windows.push({ id: wid, focused: wid === 1 });
+      }
+
+      window.chrome = {
+        tabs: {
+          query: async () => tabs,
+          update: async (tabId, opts) => { console.log('focus tab', tabId, opts); },
+        },
+        windows: {
+          getAll: async () => windows,
+          update: async (id, opts) => { console.log('focus window', id, opts); },
+        },
+        runtime: {
+          // _favicon URLs only work inside the extension; use Google's S2 favicon service for preview.
+          getURL: (path) => {
+            if (path && path.includes('_favicon')) {
+              return 'https://www.google.com/s2/favicons?domain=example.com&sz=32';
+            }
+            return path;
+          },
+        },
+      };
+
+      // For favicon previews, we need the mock to produce per-page URLs.
+      // Override URL constructor result by wrapping buildFaviconUrl via setting the path.
+      // Simpler: monkey-patch chrome.runtime.getURL to return a base path we can rewrite.
+      window.chrome.runtime.getURL = function(path) {
+        if (path && path.startsWith('/_favicon')) {
+          return 'https://www.google.com/s2/favicons?_=preview';
+        }
+        return path;
+      };
+    </script>
+    <script src="../lib/tldts.js"></script>
+    <script src="../lib/grouping.js"></script>
+    <script>
+      // Patch buildFaviconUrl behavior: rewrite URL to point at Google's favicon service
+      // because the MV3 _favicon API is unavailable outside the extension context.
+      const origURL = window.URL;
+      window.URL = function(...args) {
+        const u = new origURL(...args);
+        if (u.toString().includes('_favicon')) {
+          const pageUrl = u.searchParams.get('pageUrl');
+          if (pageUrl) {
+            try {
+              const host = new origURL(pageUrl).hostname;
+              return new origURL(`https://www.google.com/s2/favicons?domain=${host}&sz=32`);
+            } catch {}
+          }
+        }
+        return u;
+      };
+      Object.setPrototypeOf(window.URL, origURL);
+      window.URL.prototype = origURL.prototype;
+    </script>
+    <script src="../popup.js"></script>
+  </body>
+</html>

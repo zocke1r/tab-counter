@@ -67,7 +67,7 @@ test('buckets browser pages by scheme', () => {
   ];
   const out = groupTabsByDomain(tabs, fakeGetDomain);
   assert.deepStrictEqual(out, {
-    'Browser pages': {
+    'Browser internals': {
       total: 7,
       subdomains: {
         'chrome://': 2,

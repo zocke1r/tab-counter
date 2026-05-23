@@ -1,9 +1,17 @@
+// Warm amber, derived from the popup accent (oklch ~0.55 0.13 50).
+// Kept slightly darker than the popup hue so white badge text reads cleanly.
+const BADGE_BG = '#9c5418';
+const BADGE_TEXT = '#fbf4ec';
+
 async function updateBadge() {
   try {
     const tabs = await chrome.tabs.query({});
     const count = tabs.length;
     await chrome.action.setBadgeText({ text: String(count) });
-    await chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
+    await chrome.action.setBadgeBackgroundColor({ color: BADGE_BG });
+    if (chrome.action.setBadgeTextColor) {
+      await chrome.action.setBadgeTextColor({ color: BADGE_TEXT });
+    }
   } catch (err) {
     console.error('Tab Counter: failed to update badge', err);
     try { await chrome.action.setBadgeText({ text: '?' }); } catch {}
