@@ -3,7 +3,7 @@
   "name": "Tab Counter",
   "version": "0.1.0",
   "description": "Shows the number of open tabs as a badge, with per-domain breakdown.",
-  "permissions": ["tabs"],
+  "permissions": ["tabs", "favicon"],
   "background": {
     "service_worker": "background.js"
   },

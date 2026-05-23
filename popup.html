@@ -2,11 +2,17 @@
 <html>
   <head>
     <meta charset="utf-8">
+    <title>Tab Counter</title>
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
-    <header id="summary">Loading…</header>
-    <ul id="rows" class="rows"></ul>
+    <header id="summary" class="summary" aria-live="polite">
+      <span class="summary-total" id="summaryTotal">Loading.</span>
+      <span class="summary-windows" id="summaryWindows"></span>
+    </header>
+    <main class="list-wrap">
+      <ul id="rows" class="rows" aria-label="Open tabs grouped by domain"></ul>
+    </main>
     <script src="lib/tldts.js"></script>
     <script src="lib/grouping.js"></script>
     <script src="popup.js"></script>
